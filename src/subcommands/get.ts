@@ -1125,7 +1125,7 @@ function planHasPreselectedRequestedQuant(
 ): boolean {
   const normalizedRequestedQuantName = requestedQuantName.toLowerCase();
   return plan.nodes.some(node => {
-    if (node.type !== "model") {
+    if (node.type !== "model" || node.purpose === "draftModel") {
       return false;
     }
 
