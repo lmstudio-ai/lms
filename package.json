@@ -15,7 +15,7 @@
     "postinstall": "patch-package"
   },
   "engines": {
-    "node": "^25.5.0",
+    "node": "^26.15.1",
     "npm": ">=8"
   },
   "author": "LM Studio <team@lmstudio.ai> (https://lmstudio.ai)",
