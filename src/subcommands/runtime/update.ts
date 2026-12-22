@@ -8,6 +8,11 @@ import { askQuestion } from "../../confirm.js";
 import { addCreateClientOptions, createClient, type CreateClientArgs } from "../../createClient.js";
 import { addLogLevelOptions, createLogger, type LogLevelArgs } from "../../logLevel.js";
 import {
+  buildLocalDisplayVersionMap,
+  getDisplayVersion,
+  getLocalDisplayVersion,
+} from "./helpers/displayVersion.js";
+import {
   determineLatestLocalVersion,
   downloadRuntimeExtensionWithErrorHandling,
   formatLatestLocalVersion,
@@ -95,12 +100,18 @@ function prepareUpdateCandidates(
 function renderUpdatePlan(
   logger: SimpleLogger,
   updateCandidates: Array<RuntimeUpdateCandidate>,
+  localDisplayVersionMap: ReadonlyMap<string, string>,
 ): void {
   const rows = updateCandidates.map(updateCandidate => {
+    const currentDisplayVersion = getLocalDisplayVersion(
+      localDisplayVersionMap,
+      updateCandidate.runtimeExtension.name,
+      updateCandidate.latestLocalVersion,
+    );
     return {
       name: updateCandidate.runtimeExtension.name,
-      current: formatLatestLocalVersion(updateCandidate.latestLocalVersion),
-      target: updateCandidate.runtimeExtension.version,
+      current: formatLatestLocalVersion(currentDisplayVersion),
+      target: getDisplayVersion(updateCandidate.runtimeExtension),
     };
   });
 
@@ -145,26 +156,32 @@ async function performUpdates(
   logger: SimpleLogger,
   client: LMStudioClient,
   updateCandidates: Array<RuntimeUpdateCandidate>,
+  localDisplayVersionMap: ReadonlyMap<string, string>,
 ): Promise<void> {
   for (const updateCandidate of updateCandidates) {
     const runtimeExtension = updateCandidate.runtimeExtension;
+    const currentDisplayVersion =
+      getLocalDisplayVersion(
+        localDisplayVersionMap,
+        runtimeExtension.name,
+        updateCandidate.latestLocalVersion,
+      ) ?? updateCandidate.latestLocalVersion;
+    const targetDisplayVersion = getDisplayVersion(runtimeExtension);
     logger.infoText`
-      Updating ${runtimeExtension.name} from ${updateCandidate.latestLocalVersion}
-      to ${runtimeExtension.version}...
+      Updating ${runtimeExtension.name} from ${currentDisplayVersion}
+      to ${targetDisplayVersion}...
     `;
     const downloadResult: DownloadRuntimeExtensionResult =
       await downloadRuntimeExtensionWithErrorHandling(logger, client, runtimeExtension, {
         updateSelections: true,
       });
     if (downloadResult === "downloaded") {
-      logger.info(
-        "Updated " + runtimeExtension.name + " to version " + runtimeExtension.version + ".",
-      );
+      logger.info("Updated " + runtimeExtension.name + " to version " + targetDisplayVersion + ".");
     }
   }
 }
 
-async function runtimeUpdateAction(
+export async function runtimeUpdateAction(
   logger: SimpleLogger,
   client: LMStudioClient,
   queryArgument: string | undefined,
@@ -207,7 +224,8 @@ async function runtimeUpdateAction(
     return;
   }
 
-  renderUpdatePlan(logger, updateCandidates);
+  const localDisplayVersionMap = buildLocalDisplayVersionMap(await client.runtime.engine.list());
+  renderUpdatePlan(logger, updateCandidates, localDisplayVersionMap);
 
   if (opts.dryRun === true) {
     return;
@@ -221,7 +239,7 @@ async function runtimeUpdateAction(
     process.exit(1);
   }
 
-  await performUpdates(logger, client, updateCandidates);
+  await performUpdates(logger, client, updateCandidates, localDisplayVersionMap);
 }
 
 const updateCommand = new Command()

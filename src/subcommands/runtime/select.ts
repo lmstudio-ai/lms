@@ -2,10 +2,10 @@ import { Command } from "@commander-js/extra-typings";
 import { type SimpleLogger } from "@lmstudio/lms-common";
 import { type ModelFormatName } from "@lmstudio/lms-shared-types";
 import { type LMStudioClient } from "@lmstudio/sdk";
-import { compareVersions } from "../../compareVersions.js";
 import { addCreateClientOptions, createClient, type CreateClientArgs } from "../../createClient.js";
 import { addLogLevelOptions, createLogger, type LogLevelArgs } from "../../logLevel.js";
 import { UserInputError } from "../../types/UserInputError.js";
+import { getDisplayVersion } from "./helpers/displayVersion.js";
 import { findLatestVersion } from "./helpers/findLatestVersion.js";
 import {
   doesSpecifierStringSpecifyVersion,
@@ -20,7 +20,7 @@ import {
  * @param latest - Whether to select the latest version
  * @param modelFormats - Optional set of model format filters
  */
-async function selectRuntimeEngine(
+export async function selectRuntimeEngine(
   logger: SimpleLogger,
   client: LMStudioClient,
   name: string,
@@ -61,7 +61,7 @@ async function selectRuntimeEngine(
     logger.info("Multiple runtime extensions found:");
     logger.info();
     for (const runtimeExtension of runtimeExtensions) {
-      logger.info(`  - ${runtimeExtension.name}@${runtimeExtension.version}`);
+      logger.info(`  - ${runtimeExtension.name}@${getDisplayVersion(runtimeExtension)}`);
     }
     logger.info();
     logger.info("Please disambiguate by specifying a version.");
@@ -69,6 +69,7 @@ async function selectRuntimeEngine(
   }
 
   const runtimeExtension = runtimeExtensions[0];
+  const displayVersion = getDisplayVersion(runtimeExtension);
   const supportedModelFormatNames = runtimeExtension.supportedModelFormatNames;
   const selections = await client.runtime.engine.getSelections();
 
@@ -81,11 +82,11 @@ async function selectRuntimeEngine(
     ) {
       await client.runtime.engine.select(runtimeExtension, modelFormatName);
       logger.infoText`
-        Selected ${runtimeExtension.name}@${runtimeExtension.version} for ${modelFormatName}
+        Selected ${runtimeExtension.name}@${displayVersion} for ${modelFormatName}
       `;
     } else {
       logger.infoText`
-        Already selected ${runtimeExtension.name}@${runtimeExtension.version}
+        Already selected ${runtimeExtension.name}@${displayVersion}
         for ${modelFormatName}
       `;
     }
@@ -98,7 +99,7 @@ async function selectRuntimeEngine(
  * @param client - LMStudio client for API calls
  * @param modelFormats - Optional set of model format filters
  */
-async function selectLatestVersionOfSelectedEngines(
+export async function selectLatestVersionOfSelectedEngines(
   logger: SimpleLogger,
   client: LMStudioClient,
   modelFormats?: Set<ModelFormatName>,
@@ -117,26 +118,26 @@ async function selectLatestVersionOfSelectedEngines(
 
   // The selections we will make
   const latestSelections = existingSelections.map(existingSelection => {
-    const engineVersions = engineInfos
-      .filter(engine => engine.name === existingSelection.name)
-      .map(engine => engine.version)
-      .sort((a, b) => compareVersions(a, b));
+    const matchingEngines = engineInfos.filter(engine => engine.name === existingSelection.name);
+    const latestEngine = findLatestVersion(matchingEngines);
     return {
       ...existingSelection,
-      version: engineVersions[engineVersions.length - 1],
+      version: latestEngine?.version ?? existingSelection.version,
+      displayVersion: latestEngine?.displayVersion,
       previousVersion: existingSelection.version,
     };
   });
 
   for (const selection of latestSelections) {
+    const displayVersion = getDisplayVersion(selection);
     if (selection.version !== selection.previousVersion) {
       await client.runtime.engine.select(selection, selection.modelFormatName);
       logger.infoText`
-        Selected ${selection.name}@${selection.version} for ${selection.modelFormatName}
+        Selected ${selection.name}@${displayVersion} for ${selection.modelFormatName}
       `;
     } else {
       logger.infoText`
-        Already selected ${selection.name}@${selection.version} for ${selection.modelFormatName}
+        Already selected ${selection.name}@${displayVersion} for ${selection.modelFormatName}
       `;
     }
   }
