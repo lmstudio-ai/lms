@@ -394,8 +394,16 @@ describe("get", () => {
         "vllm-linux@0.15.0 (Downgrade available: 0.33.0+lms.1 -> 0.15.0)",
       );
     } finally {
-      if (stdoutTTY) Object.defineProperty(process.stdout, "isTTY", stdoutTTY);
-      if (stdinTTY) Object.defineProperty(process.stdin, "isTTY", stdinTTY);
+      if (stdoutTTY !== undefined) {
+        Object.defineProperty(process.stdout, "isTTY", stdoutTTY);
+      } else {
+        delete (process.stdout as { isTTY?: boolean }).isTTY;
+      }
+      if (stdinTTY !== undefined) {
+        Object.defineProperty(process.stdin, "isTTY", stdinTTY);
+      } else {
+        delete (process.stdin as { isTTY?: boolean }).isTTY;
+      }
     }
   });
 
