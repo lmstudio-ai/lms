@@ -9,6 +9,11 @@ import { addCreateClientOptions, createClient, type CreateClientArgs } from "../
 import { addLogLevelOptions, createLogger, type LogLevelArgs } from "../../logLevel.js";
 import { runPromptWithExitHandling } from "../../prompt.js";
 import {
+  buildLocalDisplayVersionMap,
+  getDisplayVersion,
+  getLocalDisplayVersion,
+} from "./helpers/displayVersion.js";
+import {
   determineLatestLocalVersion,
   downloadRuntimeExtensionWithErrorHandling,
   formatLatestLocalVersion,
@@ -68,9 +73,10 @@ async function searchRuntimeExtensions(
   return searchResults;
 }
 
-function renderRuntimeExtensionsList(
+export function renderRuntimeExtensionsList(
   logger: SimpleLogger,
   runtimeExtensions: Array<DownloadableRuntimeExtensionInfo>,
+  localDisplayVersionMap: ReadonlyMap<string, string> = new Map(),
 ) {
   const sortedExtensions = [...runtimeExtensions].sort((firstExtension, secondExtension) => {
     const packageComparison = firstExtension.package.localeCompare(secondExtension.package);
@@ -86,10 +92,15 @@ function renderRuntimeExtensionsList(
 
   const rows = sortedExtensions.map(runtimeExtension => {
     const latestLocalVersion = determineLatestLocalVersion(runtimeExtension.localVersions);
+    const latestLocalDisplayVersion = getLocalDisplayVersion(
+      localDisplayVersionMap,
+      runtimeExtension.name,
+      latestLocalVersion,
+    );
     return {
       name: runtimeExtension.name,
-      version: runtimeExtension.version,
-      latestLocalVersion: formatLatestLocalVersion(latestLocalVersion),
+      version: getDisplayVersion(runtimeExtension),
+      latestLocalVersion: formatLatestLocalVersion(latestLocalDisplayVersion),
       status: formatRuntimeUpdateStatus(runtimeExtension.version, latestLocalVersion),
     };
   });
@@ -120,8 +131,9 @@ function renderRuntimeExtensionsList(
   logger.info(table);
 }
 
-async function selectRuntimeExtensionToDownload(
+export async function selectRuntimeExtensionToDownload(
   logger: SimpleLogger,
+  client: LMStudioClient,
   runtimeExtensions: Array<DownloadableRuntimeExtensionInfo>,
   options: RuntimeGetCommandOpts,
 ): Promise<DownloadableRuntimeExtensionInfo> {
@@ -140,9 +152,16 @@ async function selectRuntimeExtensionToDownload(
   const isStdoutInteractive = process.stdout.isTTY === true;
   const isStdinInteractive = process.stdin.isTTY === true;
   if (isStdoutInteractive === true && isStdinInteractive === true) {
+    const localDisplayVersionMap = buildLocalDisplayVersionMap(await client.runtime.engine.list());
     const promptChoices = runtimeExtensions.map(runtimeExtension => {
       const latestLocalVersion = determineLatestLocalVersion(runtimeExtension.localVersions);
       const remoteVersion = runtimeExtension.version;
+      const remoteDisplayVersion = getDisplayVersion(runtimeExtension);
+      const latestLocalDisplayVersion = getLocalDisplayVersion(
+        localDisplayVersionMap,
+        runtimeExtension.name,
+        latestLocalVersion,
+      );
 
       let latestLocalDescriptor: string;
 
@@ -157,16 +176,16 @@ async function selectRuntimeExtensionToDownload(
       } else {
         const versionComparison = compareVersions(runtimeExtension.version, latestLocalVersion);
         if (versionComparison < 0) {
-          latestLocalDescriptor = `Downgrade available: ${latestLocalVersion} -> ${remoteVersion}`;
+          latestLocalDescriptor = `Downgrade available: ${latestLocalDisplayVersion} -> ${remoteDisplayVersion}`;
         } else if (versionComparison > 0) {
-          latestLocalDescriptor = `Update available: ${latestLocalVersion} -> ${remoteVersion}`;
+          latestLocalDescriptor = `Update available: ${latestLocalDisplayVersion} -> ${remoteDisplayVersion}`;
         } else {
           // Should not happen as this is handled in the previous branch
           latestLocalDescriptor = "Up-to-date";
         }
       }
       return {
-        name: `${runtimeExtension.name}@${runtimeExtension.version} (${latestLocalDescriptor})`,
+        name: `${runtimeExtension.name}@${remoteDisplayVersion} (${latestLocalDescriptor})`,
         value: runtimeExtension,
       };
     });
@@ -189,12 +208,13 @@ async function selectRuntimeExtensionToDownload(
   process.exit(1);
 }
 
-async function downloadRuntimeExtension(
+export async function downloadRuntimeExtension(
   logger: SimpleLogger,
   client: LMStudioClient,
   runtimeExtension: DownloadableRuntimeExtensionInfo,
 ) {
-  logger.info(`Download ${runtimeExtension.name}@${runtimeExtension.version}...`);
+  const displayVersion = getDisplayVersion(runtimeExtension);
+  logger.info(`Download ${runtimeExtension.name}@${displayVersion}...`);
   const downloadResult: DownloadRuntimeExtensionResult =
     await downloadRuntimeExtensionWithErrorHandling(logger, client, runtimeExtension, {
       updateSelections: true,
@@ -202,7 +222,7 @@ async function downloadRuntimeExtension(
   if (downloadResult === "downloaded") {
     logger.info("Select the runtime using:");
     logger.info();
-    logger.info(`  lms runtime select ${runtimeExtension.name}@${runtimeExtension.version}`);
+    logger.info(`  lms runtime select ${runtimeExtension.name}@${displayVersion}`);
   }
 }
 
@@ -245,12 +265,16 @@ const getCommand = new Command<[], RuntimeGetCommandOptions>()
     );
 
     if (runtimeGetOptions.list === true) {
-      renderRuntimeExtensionsList(logger, runtimeExtensions);
+      const localDisplayVersionMap = buildLocalDisplayVersionMap(
+        await client.runtime.engine.list(),
+      );
+      renderRuntimeExtensionsList(logger, runtimeExtensions, localDisplayVersionMap);
       return;
     }
 
     const runtimeExtension = await selectRuntimeExtensionToDownload(
       logger,
+      client,
       runtimeExtensions,
       runtimeGetOptions,
     );

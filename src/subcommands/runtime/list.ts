@@ -11,11 +11,13 @@ import { compareVersions } from "../../compareVersions.js";
 import { addCreateClientOptions, createClient } from "../../createClient.js";
 import { addLogLevelOptions, createLogger } from "../../logLevel.js";
 import { UserInputError } from "../../types/UserInputError.js";
+import { getDisplayVersion } from "./helpers/displayVersion.js";
 import { invertSelections } from "./helpers/invertSelections.js";
 
 interface RuntimeEngineDisplayInfo {
   name: string;
   version: string;
+  displayVersion?: string;
   supportedModelFormatNames: ModelFormatName[];
   selectedModelFormatNames: ModelFormatName[];
 }
@@ -32,9 +34,10 @@ export function constructDisplayInfo(
 ): RuntimeEngineDisplayInfo[] {
   const selectionReverseLookup = invertSelections(selections);
   const engineDisplayInfo: RuntimeEngineDisplayInfo[] = engines.map(
-    ({ name, version, supportedModelFormatNames }) => ({
+    ({ name, version, displayVersion, supportedModelFormatNames }) => ({
       name,
       version,
+      displayVersion,
       supportedModelFormatNames,
       selectedModelFormatNames: selectionReverseLookup.get(`${name}:${version}`) ?? [],
     }),
@@ -49,7 +52,7 @@ export function constructDisplayInfo(
  * @param modelFormatFilters - Optional set of model format filters
  * @param useFull - Optional flag to use full aliases instead of minimal ones
  */
-async function listEngines(
+export async function listEngines(
   logger: SimpleLogger,
   client: LMStudioClient,
   {
@@ -96,7 +99,7 @@ async function listEngines(
         : engine.selectedModelFormatNames.length > 0;
 
     return {
-      engine: `${engine.name}@${engine.version}`,
+      engine: `${engine.name}@${getDisplayVersion(engine)}`,
       selected: isSelected ? "✓" : "",
       format: engine.supportedModelFormatNames.join(", "),
     };
