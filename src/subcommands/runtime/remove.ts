@@ -4,6 +4,7 @@ import { type LMStudioClient } from "@lmstudio/sdk";
 import { askQuestion } from "../../confirm.js";
 import { addCreateClientOptions, createClient, type CreateClientArgs } from "../../createClient.js";
 import { addLogLevelOptions, createLogger, type LogLevelArgs } from "../../logLevel.js";
+import { getDisplayVersion } from "./helpers/displayVersion.js";
 import { resolveMultipleRuntimeExtensions } from "./helpers/resolveRuntimeExtensions.js";
 
 /**
@@ -14,7 +15,7 @@ import { resolveMultipleRuntimeExtensions } from "./helpers/resolveRuntimeExtens
  * @param yes - Skip confirmation prompts if true
  * @param dryRun - Show what would be removed without executing if true
  */
-async function removeRuntimeEngine(
+export async function removeRuntimeEngine(
   logger: SimpleLogger,
   client: LMStudioClient,
   name: string,
@@ -34,7 +35,7 @@ async function removeRuntimeEngine(
     prefix = "Would remove ";
   }
   for (const runtimeExtension of runtimeExtensions) {
-    logger.info(prefix + `${runtimeExtension.name}@${runtimeExtension.version}`);
+    logger.info(prefix + `${runtimeExtension.name}@${getDisplayVersion(runtimeExtension)}`);
   }
   if (dryRun === true) {
     return;
@@ -46,9 +47,12 @@ async function removeRuntimeEngine(
       return;
     }
   }
-  for (const { name, version } of runtimeExtensions) {
-    await client.runtime.engine.remove({ name, version });
-    logger.info("Removed " + name + "@" + version);
+  for (const runtimeExtension of runtimeExtensions) {
+    await client.runtime.engine.remove({
+      name: runtimeExtension.name,
+      version: runtimeExtension.version,
+    });
+    logger.info("Removed " + runtimeExtension.name + "@" + getDisplayVersion(runtimeExtension));
   }
 }
 

@@ -14,6 +14,7 @@ import columnify from "columnify";
 import { addCreateClientOptions, createClient, type CreateClientArgs } from "../../createClient.js";
 import { formatSizeBytes1024 } from "../../formatBytes.js";
 import { addLogLevelOptions, createLogger, type LogLevelArgs } from "../../logLevel.js";
+import { getDisplayVersion } from "./helpers/displayVersion.js";
 
 interface GpuMemoryMetrics {
   totalBytes: number;
@@ -248,6 +249,10 @@ surveyCommand.action(async function (commandOptions) {
     return;
   }
 
+  renderSurveyResult(surveyResult);
+});
+
+export function renderSurveyResult(surveyResult: RuntimeHardwareSurveyResult): void {
   if (surveyResult.engines.length === 0) {
     console.info("No runtime survey results");
     return;
@@ -256,14 +261,14 @@ surveyCommand.action(async function (commandOptions) {
   // Find and render the llama.cpp engine's survey
   const engineSurvey = surveyResult.engines.find(engine => engine.engine === "llama.cpp");
   if (engineSurvey !== undefined) {
-    console.info(chalk.dim(`Survey by ${engineSurvey.name} (${engineSurvey.version})`));
+    console.info(chalk.dim(`Survey by ${engineSurvey.name} (${getDisplayVersion(engineSurvey)})`));
     renderEngineSurvey(engineSurvey);
   } else {
     // If llama.cpp survey is not available, render the first engine's survey as a fallback
     const firstEngine = surveyResult.engines[0];
-    console.info(chalk.dim(`Survey by ${firstEngine.name} (${firstEngine.version})`));
+    console.info(chalk.dim(`Survey by ${firstEngine.name} (${getDisplayVersion(firstEngine)})`));
     renderEngineSurvey(firstEngine);
   }
-});
+}
 
 export const survey = surveyCommand;
